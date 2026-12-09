@@ -10,7 +10,7 @@
     ]
   },
   "vars": {
-    "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "GEMINI_MODEL": "minimaxai/minimax-m3.1-flash",
     "GEMINI_FALLBACK_MODEL": "gemini-3.5-flash-lite"
   },
   "ratelimits": [

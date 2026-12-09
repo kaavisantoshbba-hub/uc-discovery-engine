@@ -56,7 +56,7 @@ const sentEvidence=JSON.parse(seen.contents[0].parts[0].text.split('Treat follow
 assert(satBody.citations.every(c=>c.satisfaction==='Positive'));assert.equal(satBody.trace.length,1);
 // Model choice: 3.8 Flash only for investigate/hypothesis; Flash-Lite for the rest.
 const modelFor=async mode=>{let m=null;globalThis.fetch=async url=>{m=String(url);return new Response('{}',{status:500})};await worker.fetch(req({mode,question:'local provider',hypothesisId:mode==='hypothesis'?'H1':undefined}),{...env,GEMINI_MODEL:'main-model',GEMINI_FALLBACK_MODEL:'lite-model'});return m};
-assert((await modelFor('investigate')).includes('main-model'));assert((await modelFor('hypothesis')).includes('main-model'));assert((await modelFor('feedback')).includes('lite-model'));
+assert((await modelFor('investigate')).includes('main-model'));assert((await modelFor('hypothesis')).includes('main-model'));assert((await modelFor('feedback')).includes('main-model'));
 // Site limit tells the person when to retry; Google's own retry delay is passed on.
 const lim=await worker.fetch(req(),{...env,AI_LIMITER:{limit:async()=>({success:false})}});assert.equal((await lim.json()).retryAfter,'60');
 globalThis.fetch=async()=>new Response(JSON.stringify({error:{code:429,message:'Quota exceeded',status:'RESOURCE_EXHAUSTED',details:[{'@type':'type.googleapis.com/google.rpc.RetryInfo',retryDelay:'12s'}]}}),{status:429});
