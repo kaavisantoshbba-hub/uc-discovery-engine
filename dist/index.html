@@ -28318,7 +28318,7 @@ async function askApi(payload){
  if(location.protocol==='file:')throw Error('Live AI needs the deployed Cloudflare site. Your local evidence tools still work.');
  const started=Date.now();let response,data;
  try{
-  response=await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(65000)});
+  response=await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(150000)});
   if(!response.headers.get('content-type')?.includes('application/json')){const err=Error(`The server did not return JSON (HTTP ${response.status}). Your input is preserved.`);err.httpStatus=response.status;throw err}
   data=await response.json();if(!response.ok){const err=Error(data.error||'AI unavailable.');err.data=data;err.httpStatus=response.status;throw err}
   aiSession.success={model:data.model,at:new Date().toISOString()};aiSession.failure=null;
