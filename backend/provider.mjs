@@ -23,11 +23,19 @@ async function callNvidia(env,prompt,outputSchema,extraInstructions=''){
  const missing=(outputSchema?.required||[]).filter(k=>!(k in result));if(missing.length)throw new ProviderError('The AI reply was missing required fields: '+missing.join(', ')+'.',{code:'invalid_output',retryable:true,detail:clean('Missing: '+missing.join(', '))});
  env.TRACE?.push({stage:env.STAGE||'analysis',model:env.GEMINI_MODEL,usage:response.usage||null});return result;
 }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Google often returns short-lived 500/502/503/504 errors. Retry up to 2 more times before giving up.
+async function callGeminiRetry(env,prompt,outputSchema,extraInstructions=''){
+ for(let i=0;;i++){try{return await callGemini(env,prompt,outputSchema,extraInstructions)}catch(e){
+  if(i>=2||!(e instanceof ProviderError)||![500,502,503,504].includes(e.upstreamStatus))throw e;
+  env.TRACE?.push({stage:env.STAGE||'analysis',event:'retry',model:env.GEMINI_MODEL,upstreamStatus:e.upstreamStatus,attempt:i+1});
+  await sleep(1500*(i+1))}}
+}
 export async function callModel(env,prompt,outputSchema,extraInstructions=''){
- if(!isNvidiaModel(env.GEMINI_MODEL))return callGemini(env,prompt,outputSchema,extraInstructions);
+ if(!isNvidiaModel(env.GEMINI_MODEL))return callGeminiRetry(env,prompt,outputSchema,extraInstructions);
  try{return await callNvidia(env,prompt,outputSchema,extraInstructions)}catch(e){
   const backup=env.GEMINI_FALLBACK_MODEL;if(!backup||isNvidiaModel(backup)||!env.GEMINI_API_KEY)throw e;
   env.TRACE?.push({stage:env.STAGE||'analysis',event:'fallback',from:env.GEMINI_MODEL,to:backup,reason:e.code||'error',upstreamStatus:e.upstreamStatus||null});
   const first=env.GEMINI_MODEL;env.GEMINI_MODEL=backup;
-  try{return await callGemini(env,prompt,outputSchema,extraInstructions)}catch(e2){if(e2 instanceof ProviderError){e2.detail=(String(e2.detail||'')+' | Main model '+first+' failed first: '+(e.code||'error')+(e.upstreamStatus?' HTTP '+e.upstreamStatus:'')+(e.detail?' - '+String(e.detail).slice(0,300):'')).slice(0,900)}throw e2}}
+  try{return await callGeminiRetry(env,prompt,outputSchema,extraInstructions)}catch(e2){if(e2 instanceof ProviderError){e2.detail=(String(e2.detail||'')+' | Main model '+first+' failed first: '+(e.code||'error')+(e.upstreamStatus?' HTTP '+e.upstreamStatus:'')+(e.detail?' - '+String(e.detail).slice(0,300):'')).slice(0,900)}throw e2}}
 }
