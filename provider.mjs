@@ -12,7 +12,7 @@ async function callNvidia(env,prompt,outputSchema,extraInstructions=''){
  const clean=s=>{let t=String(s??'');if(env.NVIDIA_API_KEY)t=t.split(env.NVIDIA_API_KEY).join('[key hidden]');return t.replace(/nvapi-[0-9A-Za-z_-]{10,}/g,'[key hidden]').slice(0,700)};
  if(!env.NVIDIA_API_KEY)throw new ProviderError('The NVIDIA key is not set.',{code:'provider_error',retryable:true,detail:'NVIDIA_API_KEY is missing.'});
  const system=SYSTEM_PROMPT+extraInstructions+' Reply with one JSON object only, with no text before or after it and no markdown. It must match this JSON schema: '+JSON.stringify(outputSchema);
- let res;try{res=await fetch('https://integrate.api.nvidia.com/v1/chat/completions',{method:'POST',headers:{'Authorization':'Bearer '+env.NVIDIA_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({model:env.GEMINI_MODEL,messages:[{role:'system',content:system},{role:'user',content:prompt}],reasoning_effort:'low',max_tokens:4500,temperature:0.2}),signal:AbortSignal.timeout(30000)})}catch(e){throw new ProviderError(`The NVIDIA request timed out or could not connect (${e.name||'error'}).`,{code:'provider_unavailable',retryable:true,detail:clean(e.message)})}
+ let res;try{res=await fetch('https://integrate.api.nvidia.com/v1/chat/completions',{method:'POST',headers:{'Authorization':'Bearer '+env.NVIDIA_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({model:env.GEMINI_MODEL,messages:[{role:'system',content:system},{role:'user',content:prompt}],reasoning_effort:'low',max_tokens:50000,temperature:0.2}),signal:AbortSignal.timeout(90000)})}catch(e){throw new ProviderError(`The NVIDIA request timed out or could not connect (${e.name||'error'}).`,{code:'provider_unavailable',retryable:true,detail:clean(e.message)})}
  if(!res.ok){let raw='';try{raw=await res.text()}catch{}const s=res.status;throw new ProviderError(`NVIDIA returned an error (${s}).`,{status:s===429?429:502,code:s===429?'provider_limit':'provider_error',retryable:true,retryAfter:res.headers.get('retry-after'),upstreamStatus:s,detail:clean(raw)})}
  let response;try{response=await res.json()}catch{throw new ProviderError('The NVIDIA reply could not be read.',{code:'invalid_output',retryable:true})}
  const choice=response.choices?.[0];if(choice?.finish_reason&&choice.finish_reason!=='stop')throw new ProviderError(`The reply was cut off (finish_reason: ${choice.finish_reason}).`,{code:'incomplete_output',retryable:true,detail:clean(`finish_reason ${choice.finish_reason}; limit set: 4500`)});
@@ -23,11 +23,19 @@ async function callNvidia(env,prompt,outputSchema,extraInstructions=''){
  const missing=(outputSchema?.required||[]).filter(k=>!(k in result));if(missing.length)throw new ProviderError('The AI reply was missing required fields: '+missing.join(', ')+'.',{code:'invalid_output',retryable:true,detail:clean('Missing: '+missing.join(', '))});
  env.TRACE?.push({stage:env.STAGE||'analysis',model:env.GEMINI_MODEL,usage:response.usage||null});return result;
 }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Google often returns short-lived 500/502/503/504 errors. Retry up to 2 more times before giving up.
+async function callGeminiRetry(env,prompt,outputSchema,extraInstructions=''){
+ for(let i=0;;i++){try{return await callGemini(env,prompt,outputSchema,extraInstructions)}catch(e){
+  if(i>=2||!(e instanceof ProviderError)||![500,502,503,504].includes(e.upstreamStatus))throw e;
+  env.TRACE?.push({stage:env.STAGE||'analysis',event:'retry',model:env.GEMINI_MODEL,upstreamStatus:e.upstreamStatus,attempt:i+1});
+  await sleep(1500*(i+1))}}
+}
 export async function callModel(env,prompt,outputSchema,extraInstructions=''){
- if(!isNvidiaModel(env.GEMINI_MODEL))return callGemini(env,prompt,outputSchema,extraInstructions);
+ if(!isNvidiaModel(env.GEMINI_MODEL))return callGeminiRetry(env,prompt,outputSchema,extraInstructions);
  try{return await callNvidia(env,prompt,outputSchema,extraInstructions)}catch(e){
   const backup=env.GEMINI_FALLBACK_MODEL;if(!backup||isNvidiaModel(backup)||!env.GEMINI_API_KEY)throw e;
   env.TRACE?.push({stage:env.STAGE||'analysis',event:'fallback',from:env.GEMINI_MODEL,to:backup,reason:e.code||'error',upstreamStatus:e.upstreamStatus||null});
   const first=env.GEMINI_MODEL;env.GEMINI_MODEL=backup;
-  try{return await callGemini(env,prompt,outputSchema,extraInstructions)}catch(e2){if(e2 instanceof ProviderError){e2.detail=(String(e2.detail||'')+' | Main model '+first+' failed first: '+(e.code||'error')+(e.upstreamStatus?' HTTP '+e.upstreamStatus:'')+(e.detail?' - '+String(e.detail).slice(0,300):'')).slice(0,900)}throw e2}}
+  try{return await callGeminiRetry(env,prompt,outputSchema,extraInstructions)}catch(e2){if(e2 instanceof ProviderError){e2.detail=(String(e2.detail||'')+' | Main model '+first+' failed first: '+(e.code||'error')+(e.upstreamStatus?' HTTP '+e.upstreamStatus:'')+(e.detail?' - '+String(e.detail).slice(0,300):'')).slice(0,900)}throw e2}}
 }
