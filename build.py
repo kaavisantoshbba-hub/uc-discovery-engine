@@ -8,7 +8,7 @@ survey=(p/'backend/survey.mjs').read_text().strip()
 survey=survey.removeprefix('export default ').rstrip(';')
 json.loads(survey)
 values={'DATASET':(p/'records.json').read_text(),'SURVEY':survey,'AUDIT':(p/'audit.json').read_text(),'STYLES':(p/'ui/styles.css').read_text()}
-parts=['ui/core.js','backend/labels.mjs','golden.js','workbench.js','flows.js','problems.js','ui/studio.js']
+parts=['ui/core.js','backend/labels.mjs','golden.js','workbench.js','flows.js','problems.js','ui/studio.js','fixes.js']
 values['APP']='\n'.join(re.sub(r'\bexport\s+','',(p/f).read_text()) if f.endswith('.mjs') else (p/f).read_text() for f in parts)
 for key,value in values.items(): shell=shell.replace('{{'+key+'}}',value)
 (p/'dist').mkdir(exist_ok=True)

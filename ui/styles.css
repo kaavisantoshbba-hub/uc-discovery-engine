@@ -8,3 +8,7 @@ aside{position:fixed;inset:16px auto 16px 16px;width:238px;padding:25px 16px;bor
 /* Readable task controls; small type is reserved for secondary metadata. */
 label,nav button,.tabs button,.metric-label,.route-card p,.finding b{font-size:14px}.metric-note,.source-tile small{font-size:12px}.source-tile strong{font-size:13px}table{font-size:14px}th{font-size:12px}.route-card .badge{font-size:12px}@media(max-width:760px){nav button{font-size:12px}.metric-label{font-size:12px}.metric-note{font-size:11px}}
 input,textarea,select{font-weight:400}aside .mini-label{color:#a8c4e3}
+
+.student-tag{margin:14px 0 0;font-size:11.5px;line-height:1.4;opacity:.75;color:inherit}
+.local-card .local-sample{display:grid;gap:8px;margin:10px 0}
+.local-card blockquote{margin:0;font-size:14px}
